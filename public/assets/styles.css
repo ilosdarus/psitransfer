@@ -535,16 +535,21 @@ h1 .fa-icon {
 
 .bar-values {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
   margin-bottom: 6px;
   min-height: 30px;
+  padding: 0 2px;
 }
 
 .bar-value {
   font-size: 11px;
   font-weight: 600;
+  width: 18px;
+  text-align: center;
+  line-height: 1;
 }
 
 .bar-value.download-val { color: #3498db; }
@@ -555,6 +560,7 @@ h1 .fa-icon {
   gap: 4px;
   height: 140px;
   align-items: flex-end;
+  justify-content: center;
   padding: 0 2px;
 }
 
@@ -718,18 +724,24 @@ h1 .fa-icon {
 
 .modal-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: flex-end;
   padding: 16px 20px;
   border-bottom: 1px solid #e9ecef;
   background: #f8f9fa;
+  position: relative;
+  min-height: 52px;
 }
 
 .modal-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   margin: 0;
   font-size: 16px;
   font-weight: 600;
   color: #2c3e50;
+  white-space: nowrap;
 }
 
 .btn-close {
@@ -739,6 +751,7 @@ h1 .fa-icon {
   cursor: pointer;
   color: #7f8c8d;
   transition: color 0.2s ease;
+  z-index: 1;
 }
 
 .btn-close:hover {
