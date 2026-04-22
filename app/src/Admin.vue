@@ -446,7 +446,7 @@
   }
 </script>
 
-<style scoped>
+<style>
   .admin-container {
     max-width: 1400px;
     margin: 0 auto;
