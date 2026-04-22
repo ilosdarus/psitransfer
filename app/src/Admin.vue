@@ -1,7 +1,8 @@
 <template lang="pug">
-  .download-app
+  .admin-container
     a.btn.btn-sm.btn-info.btn-admin-refresh(@click='refreshData()', title='Refresh', v-if="loggedIn")
       icon(name="sync-alt")
+      |  刷新
 
     .alert.alert-danger(v-show="error")
       strong
@@ -9,153 +10,182 @@
         |  {{ error }}
 
     form.well(v-if='!loggedIn', @submit.stop.prevent="login")
-      h3 Password
+      h3 管理员登录
       .form-group
-        input.form-control(type='password', v-model='password', autofocus="")
+        input.form-control(type='password', v-model='password', autofocus="", placeholder="请输入管理员密码")
       p.text-danger(v-show='passwordWrong')
-        strong Access denied!
+        strong 密码错误，请重试！
       |
       button.btn.btn-primary(type="submit", :disabled="!password")
         icon.fa-fw(name="sign-in-alt")
-        |  login
+        |  登录
 
-    div(v-if="loggedIn")
-      .stats-cards
-        .stat-card
-          .stat-icon.download-icon
-            icon(name="download")
-          .stat-content
-            .stat-value {{ stats.today.downloads }}
-            .stat-label 今日下载
+    div.admin-content(v-if="loggedIn")
+      .stats-section
+        h4.section-title 统计概览
+        .stats-grid
+          .stat-card
+            .stat-icon.download-icon
+              icon(name="download")
+            .stat-info
+              .stat-number {{ stats.today.downloads }}
+              .stat-label 今日下载
+          .stat-card
+            .stat-icon.upload-icon
+              icon(name="upload")
+            .stat-info
+              .stat-number {{ stats.today.uploads }}
+              .stat-label 今日上传
+          .stat-card
+            .stat-icon.storage-icon
+              icon(name="database")
+            .stat-info
+              .stat-number {{ humanFileSize(stats.totalStorage) }}
+              .stat-label 已用存储空间
+          .stat-card
+            .stat-icon.disk-icon
+              icon(name="hdd")
+            .stat-info
+              .stat-number {{ humanFileSize(stats.diskSpace.free) }}
+              .stat-label 磁盘剩余 ({{ stats.diskSpace.freePercent }}%)
 
-        .stat-card
-          .stat-icon.upload-icon
-            icon(name="upload")
-          .stat-content
-            .stat-value {{ stats.today.uploads }}
-            .stat-label 今日上传
+      .disk-section
+        h4.section-title 磁盘使用情况
+        .disk-bar-wrapper
+          .disk-bar
+            .disk-bar-used(:style="{ width: stats.diskSpace.usedPercent + '%' }")
+          .disk-labels
+            .disk-label-left
+              span.disk-text 已用: {{ humanFileSize(stats.diskSpace.used) }}
+              span.disk-percent.used ({{ stats.diskSpace.usedPercent }}%)
+            .disk-label-right
+              span.disk-text 总计: {{ humanFileSize(stats.diskSpace.total) }}
 
-        .stat-card
-          .stat-icon.storage-icon
-            icon(name="database")
-          .stat-content
-            .stat-value {{ humanFileSize(stats.totalStorage) }}
-            .stat-label 总存储空间
-
-        .stat-card
-          .stat-icon.disk-icon
-            icon(name="hdd")
-          .stat-content
-            .stat-value {{ humanFileSize(stats.diskSpace.free) }}
-            .stat-label 磁盘剩余 ({{ stats.diskSpace.freePercent }}%)
-
-      .disk-bar-container
-        .disk-bar
-          .disk-bar-used(:style="{ width: stats.diskSpace.usedPercent + '%' }")
-        .disk-info
-          span.disk-used 已用: {{ humanFileSize(stats.diskSpace.used) }} ({{ stats.diskSpace.usedPercent }}%)
-          span.disk-total 总计: {{ humanFileSize(stats.diskSpace.total) }}
-
-      .chart-section(v-if="hasChartData")
-        h4.chart-title 最近24小时趋势图
-        .chart-container
+      .chart-section(v-if="stats.last24Hours && stats.last24Hours.length > 0")
+        h4.section-title 最近24小时趋势
+        .chart-wrapper
           .chart-legend
             .legend-item
               span.legend-color.download-color
-              span 下载次数
+              span.legend-text 下载次数
             .legend-item
               span.legend-color.access-color
-              span 访问次数
-          .chart-bars
-            .bar-group(v-for="(data, hour) in chartData" :key="hour")
-              .bar-value
+              span.legend-text 访问次数
+          .chart-bars-wrapper
+            .bar-group(v-for="(data, index) in chartData" :key="index")
+              .bar-values
+                span(v-if="data.downloads > 0", class="bar-value download-val") {{ data.downloads }}
+                span(v-if="data.accesses > 0 && data.downloads !== data.accesses", class="bar-value access-val") {{ data.accesses }}
               .bar-container
                 .bar.download-bar(:style="{ height: data.downloadPercent + '%' }")
                 .bar.access-bar(:style="{ height: data.accessPercent + '%' }")
-              .bar-label {{ hour }}
+              .bar-label {{ data.displayKey }}
 
-      h4.buckets-title 储存桶列表
-      table.table.table-hover.buckets-table
-        thead
-          tr
-            th SID
-            th 状态
-            th 创建时间
-            th 最后下载
-            th 过期时间
-            th 大小
-            th 访问次数
-            th 下载次数
-            th 密码错误
-            th 操作
-        template(v-for="(bucketData, sid) in db")
-          tbody(:class="{expanded: expand===sid}")
-            tr.bucket(@click="expandView(sid)")
-              td
-                | {{ sid }}
-                icon.pull-right(name="key", v-if="sum[sid].password", title="Password protected")
-              td
-                span.badge(:class="bucketData.locked ? 'badge-danger' : 'badge-success'")
-                  | {{ bucketData.locked ? '已停用' : '正常' }}
-              td {{ sum[sid].created | date }}
-              td
-                template(v-if="sum[sid].lastDownload") {{ sum[sid].lastDownload | date}}
-                template(v-else="") -
-              td
-                template(v-if="typeof sum[sid].firstExpire === 'number'") {{ sum[sid].firstExpire | date }}
-                template(v-else)  {{ sum[sid].firstExpire }}
-              td.text-right {{ humanFileSize(sum[sid].size) }}
-              td.text-center {{ bucketData.stats.totalAccesses }}
-              td.text-center {{ bucketData.stats.totalDownloads }}
-              td.text-center {{ bucketData.stats.passwordErrors }}
-              td.actions-cell(@click.stop)
-                button.btn.btn-xs.btn-action(:class="bucketData.locked ? 'btn-success' : 'btn-warning'" @click="toggleBucketLock(sid, bucketData.locked)")
-                  icon(v-if="bucketData.locked", name="play")
-                  icon(v-else, name="pause")
-                button.btn.btn-xs.btn-action.btn-info(@click="showPasswordModal(sid)")
-                  icon(name="key")
-                button.btn.btn-xs.btn-action.btn-danger(@click="confirmDelete(sid)")
-                  icon(name="trash")
-          tbody.expanded(v-if="expand === sid")
-            template(v-for="file in bucketData.files")
-              tr.file
-                td(colspan="2") {{ file.metadata.name }}
-                td {{+file.metadata.createdAt | date}}
-                td
-                  template(v-if="file.metadata.lastDownload") {{ +file.metadata.lastDownload | date}}
-                  template(v-else="") -
-                td
-                  template(v-if="typeof file.expireDate === 'number'") {{ file.expireDate | date }}
-                  template(v-else) {{ file.expireDate }}
-                td.text-right(colspan="4") {{ humanFileSize(file.size) }}
-                td
-        tfoot
-          tr
-            td(colspan="5")
-            td.text-right Sum: {{ humanFileSize(sizeSum) }}
-            td(colspan="4")
+      .buckets-section
+        h4.section-title 储存桶管理
+        .table-responsive
+          table.table.table-striped.table-hover.buckets-table
+            thead.thead-light
+              tr
+                th SID
+                th 状态
+                th 创建时间
+                th 最后下载
+                th 过期时间
+                th 大小
+                th 访问
+                th 下载
+                th 密码错误
+                th 操作
+            template(v-for="(bucketData, sid) in db")
+              tbody(:class="{expanded: expand===sid}")
+                tr.bucket-row(@click="expandView(sid)")
+                  td.sid-cell
+                    | {{ sid }}
+                    icon.pull-right(name="key", v-if="sum[sid].password", title="有密码保护")
+                  td
+                    span.badge(:class="bucketData.locked ? 'badge-danger' : 'badge-success'")
+                      | {{ bucketData.locked ? '已停用' : '正常' }}
+                  td {{ sum[sid].created | date }}
+                  td
+                    template(v-if="sum[sid].lastDownload") {{ sum[sid].lastDownload | date}}
+                    template(v-else="") -
+                  td
+                    template(v-if="typeof sum[sid].firstExpire === 'number'") {{ sum[sid].firstExpire | date }}
+                    template(v-else)  {{ sum[sid].firstExpire }}
+                  td.text-right {{ humanFileSize(sum[sid].size) }}
+                  td.text-center
+                    span.stat-badge.access-badge {{ bucketData.stats.totalAccesses }}
+                  td.text-center
+                    span.stat-badge.download-badge {{ bucketData.stats.totalDownloads }}
+                  td.text-center
+                    span.stat-badge(:class="bucketData.stats.passwordErrors > 0 ? 'error-badge' : ''") {{ bucketData.stats.passwordErrors }}
+                  td.actions-cell(@click.stop)
+                    .btn-group
+                      button.btn.btn-sm(:class="bucketData.locked ? 'btn-outline-success' : 'btn-outline-warning'" @click="toggleBucketLock(sid, bucketData.locked)", :title="bucketData.locked ? '启用储存桶' : '停用储存桶'")
+                        icon(v-if="bucketData.locked", name="play")
+                        icon(v-else, name="pause")
+                      button.btn.btn-sm.btn-outline-info(@click="showPasswordModal(sid)", title="修改密码")
+                        icon(name="key")
+                      button.btn.btn-sm.btn-outline-danger(@click="confirmDelete(sid)", title="删除储存桶")
+                        icon(name="trash")
+              tbody.expanded-row(v-if="expand === sid")
+                template(v-for="file in bucketData.files")
+                  tr.file-row
+                    td(colspan="2")
+                      icon(name="file", class="file-icon")
+                      |  {{ file.metadata.name }}
+                    td {{+file.metadata.createdAt | date}}
+                    td
+                      template(v-if="file.metadata.lastDownload") {{ +file.metadata.lastDownload | date}}
+                      template(v-else="") -
+                    td
+                      template(v-if="typeof file.expireDate === 'number'") {{ file.expireDate | date }}
+                      template(v-else) {{ file.expireDate }}
+                    td.text-right(colspan="4") {{ humanFileSize(file.size) }}
+                    td
+            tfoot
+              tr
+                td(colspan="5")
+                td.text-right 总计: {{ humanFileSize(sizeSum) }}
+                td(colspan="4")
 
-    .modal-overlay(v-if="showModal")
-      .modal-content
-        h3 修改储存桶密码
-        .form-group
-          label 新密码 (留空则移除密码)
-          input.form-control(type='password', v-model='newPassword', placeholder='输入新密码')
-        .modal-actions
-          button.btn.btn-default(@click="closeModal") 取消
+    .modal-backdrop(v-if="showModal || showDeleteConfirm")
+      .modal-dialog(v-if="showModal")
+        .modal-header
+          h5.modal-title 修改储存桶密码
+          button.btn-close(@click="closeModal")
+            icon(name="times")
+        .modal-body
+          .form-group
+            label 目标储存桶
+            input.form-control(type='text', :value="selectedSid", readonly)
+          .form-group
+            label 新密码
+            input.form-control(type='password', v-model='newPassword', placeholder="留空则移除密码保护", @keyup.enter="changePassword")
+          .form-text.text-muted
+            | 输入新密码以设置或修改密码保护。留空并确认将移除密码保护。
+        .modal-footer
+          button.btn.btn-secondary(@click="closeModal") 取消
           button.btn.btn-primary(@click="changePassword", :disabled="changingPassword")
-            icon(name="spinner", spin=true, v-if="changingPassword")
-            | {{ changingPassword ? ' 处理中...' : ' 确认' }}
+            icon(name="spinner", spin=true, v-if="changingPassword", class="mr-2")
+            | {{ changingPassword ? '处理中...' : '确认' }}
 
-    .modal-overlay(v-if="showDeleteConfirm")
-      .modal-content
-        h3 确认删除
-        p 确定要删除储存桶 "{{ deleteSid }}" 及其所有文件吗？此操作不可撤销。
-        .modal-actions
-          button.btn.btn-default(@click="cancelDelete") 取消
+      .modal-dialog.modal-danger(v-if="showDeleteConfirm")
+        .modal-header
+          h5.modal-title 确认删除
+          button.btn-close(@click="cancelDelete")
+            icon(name="times")
+        .modal-body
+          .delete-warning
+            icon(name="exclamation-triangle", class="warning-icon")
+            p 确定要删除储存桶 <strong class="sid-highlight">{{ deleteSid }}</strong> 吗？
+          p 此操作将永久删除该储存桶中的所有文件，且无法恢复。
+        .modal-footer
+          button.btn.btn-secondary(@click="cancelDelete") 取消
           button.btn.btn-danger(@click="deleteBucket", :disabled="deleting")
-            icon(name="spinner", spin=true, v-if="deleting")
-            | {{ deleting ? ' 删除中...' : ' 确认删除' }}
+            icon(name="spinner", spin=true, v-if="deleting", class="mr-2")
+            | {{ deleting ? '删除中...' : '确认删除' }}
 </template>
 
 
@@ -172,6 +202,8 @@
   import 'vue-awesome/icons/pause';
   import 'vue-awesome/icons/trash';
   import 'vue-awesome/icons/spinner';
+  import 'vue-awesome/icons/times';
+  import 'vue-awesome/icons/file';
 
 
   export default {
@@ -185,7 +217,7 @@
           today: { downloads: 0, uploads: 0, accesses: 0 },
           totalStorage: 0,
           diskSpace: { total: 0, used: 0, free: 0, usedPercent: 0, freePercent: 0 },
-          last24Hours: {}
+          last24Hours: []
         },
         loggedIn: false,
         password: '',
@@ -204,34 +236,27 @@
     },
 
     computed: {
-      hasChartData() {
-        return Object.keys(this.stats.last24Hours).length > 0;
-      },
       chartData() {
-        const hours = Object.keys(this.stats.last24Hours).sort();
-        const result = {};
+        const hours = this.stats.last24Hours || [];
+        if (!Array.isArray(hours) || hours.length === 0) return [];
+
         let maxDownloads = 0;
         let maxAccesses = 0;
 
         hours.forEach(hour => {
-          const data = this.stats.last24Hours[hour];
-          maxDownloads = Math.max(maxDownloads, data.downloads);
-          maxAccesses = Math.max(maxAccesses, data.accesses);
+          maxDownloads = Math.max(maxDownloads, hour.downloads);
+          maxAccesses = Math.max(maxAccesses, hour.accesses);
         });
 
         const maxValue = Math.max(maxDownloads, maxAccesses, 1);
 
-        hours.forEach(hour => {
-          const data = this.stats.last24Hours[hour];
-          result[hour] = {
-            downloads: data.downloads,
-            accesses: data.accesses,
-            downloadPercent: maxValue > 0 ? (data.downloads / maxValue * 100) : 0,
-            accessPercent: maxValue > 0 ? (data.accesses / maxValue * 100) : 0
-          };
-        });
-
-        return result;
+        return hours.map(hour => ({
+          displayKey: hour.displayKey,
+          downloads: hour.downloads,
+          accesses: hour.accesses,
+          downloadPercent: maxValue > 0 ? (hour.downloads / maxValue * 100) : 0,
+          accessPercent: maxValue > 0 ? (hour.accesses / maxValue * 100) : 0
+        }));
       }
     },
 
@@ -421,204 +446,282 @@
   }
 </script>
 
-<style>
-  .stats-cards {
-    display: flex;
-    gap: 15px;
+<style scoped>
+  .admin-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  .btn-admin-refresh {
     margin-bottom: 20px;
-    flex-wrap: wrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .well {
+    max-width: 400px;
+    margin: 50px auto;
+    padding: 30px;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  }
+
+  .well h3 {
+    margin-bottom: 20px;
+    color: #2c3e50;
+  }
+
+  .admin-content {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #2c3e50;
+    margin: 0 0 16px 0;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e9ecef;
+  }
+
+  .stats-section, .disk-section, .chart-section, .buckets-section {
+    background: #fff;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
   }
 
   .stat-card {
     display: flex;
     align-items: center;
-    background: #fff;
-    border-radius: 8px;
-    padding: 15px 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    min-width: 180px;
-    flex: 1;
+    padding: 20px;
+    background: linear-gradient(135deg, #f8f9fa 0%, #fff 100%);
+    border-radius: 10px;
+    border: 1px solid #e9ecef;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
   }
 
   .stat-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 50%;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-right: 15px;
+    margin-right: 16px;
+    flex-shrink: 0;
   }
 
   .stat-icon .fa-icon {
     color: #fff;
-    font-size: 24px;
+    font-size: 28px;
   }
 
-  .download-icon { background: #3498db; }
-  .upload-icon { background: #2ecc71; }
-  .storage-icon { background: #f39c12; }
-  .disk-icon { background: #9b59b6; }
+  .download-icon { background: linear-gradient(135deg, #3498db, #2980b9); }
+  .upload-icon { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+  .storage-icon { background: linear-gradient(135deg, #f39c12, #e67e22); }
+  .disk-icon { background: linear-gradient(135deg, #9b59b6, #8e44ad); }
 
-  .stat-content {
+  .stat-info {
     display: flex;
     flex-direction: column;
   }
 
-  .stat-value {
-    font-size: 24px;
-    font-weight: bold;
+  .stat-number {
+    font-size: 26px;
+    font-weight: 700;
     color: #2c3e50;
+    line-height: 1.2;
   }
 
   .stat-label {
-    font-size: 12px;
+    font-size: 13px;
     color: #7f8c8d;
-    margin-top: 2px;
+    margin-top: 4px;
   }
 
-  .disk-bar-container {
-    background: #fff;
-    border-radius: 8px;
-    padding: 15px 20px;
-    margin-bottom: 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  .disk-bar-wrapper {
+    padding: 0 10px;
   }
 
   .disk-bar {
-    height: 20px;
-    background: #ecf0f1;
-    border-radius: 10px;
+    height: 28px;
+    background: #e9ecef;
+    border-radius: 14px;
     overflow: hidden;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
   }
 
   .disk-bar-used {
     height: 100%;
     background: linear-gradient(90deg, #3498db, #9b59b6);
-    transition: width 0.3s ease;
+    border-radius: 14px;
+    transition: width 0.5s ease;
   }
 
-  .disk-info {
+  .disk-labels {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
-    color: #7f8c8d;
+    font-size: 14px;
   }
 
-  .disk-used { color: #e74c3c; }
-  .disk-total { color: #2c3e50; }
-
-  .chart-section {
-    background: #fff;
-    border-radius: 8px;
-    padding: 20px;
-    margin-bottom: 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  .disk-label-left, .disk-label-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
-  .chart-title {
-    margin: 0 0 15px 0;
+  .disk-text {
     color: #2c3e50;
-    font-size: 16px;
+  }
+
+  .disk-percent {
+    font-weight: 600;
+  }
+
+  .disk-percent.used {
+    color: #e74c3c;
+  }
+
+  .chart-wrapper {
+    padding: 0 10px;
   }
 
   .chart-legend {
     display: flex;
-    gap: 20px;
-    margin-bottom: 15px;
+    gap: 24px;
+    margin-bottom: 20px;
   }
 
   .legend-item {
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    color: #7f8c8d;
+    gap: 8px;
+    font-size: 14px;
+    color: #555;
   }
 
   .legend-color {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
   }
 
   .download-color { background: #3498db; }
   .access-color { background: #2ecc71; }
 
-  .chart-container {
-    overflow-x: auto;
-  }
-
-  .chart-bars {
+  .chart-bars-wrapper {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
-    min-height: 150px;
-    padding-bottom: 25px;
+    gap: 10px;
+    min-height: 180px;
+    overflow-x: auto;
+    padding-bottom: 10px;
   }
 
   .bar-group {
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-width: 40px;
+    min-width: 45px;
+    flex-shrink: 0;
+  }
+
+  .bar-values {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 6px;
+    min-height: 30px;
   }
 
   .bar-value {
-    font-size: 10px;
-    color: #7f8c8d;
-    margin-bottom: 5px;
-    min-height: 14px;
+    font-size: 11px;
+    font-weight: 600;
   }
+
+  .bar-value.download-val { color: #3498db; }
+  .bar-value.access-val { color: #2ecc71; }
 
   .bar-container {
     display: flex;
-    gap: 3px;
-    height: 120px;
+    gap: 4px;
+    height: 140px;
     align-items: flex-end;
+    padding: 0 2px;
   }
 
   .bar {
-    width: 15px;
-    border-radius: 3px 3px 0 0;
+    width: 18px;
+    border-radius: 4px 4px 0 0;
     transition: height 0.3s ease;
   }
 
-  .download-bar { background: #3498db; }
-  .access-bar { background: #2ecc71; }
+  .download-bar { background: linear-gradient(180deg, #3498db, #2980b9); }
+  .access-bar { background: linear-gradient(180deg, #2ecc71, #27ae60); }
 
   .bar-label {
-    font-size: 10px;
+    font-size: 11px;
     color: #7f8c8d;
-    margin-top: 5px;
+    margin-top: 8px;
+    white-space: nowrap;
   }
 
-  .buckets-title {
-    margin: 20px 0 10px 0;
-    color: #2c3e50;
-    font-size: 16px;
+  .table-responsive {
+    overflow-x: auto;
   }
 
   .buckets-table {
     font-size: 13px;
+    margin-bottom: 0;
   }
 
   .buckets-table th {
     background: #f8f9fa;
     color: #495057;
+    font-weight: 600;
+    border-bottom: 2px solid #dee2e6;
+    white-space: nowrap;
   }
 
   .buckets-table td,
   .buckets-table th {
-    padding: 8px 6px;
+    padding: 12px 10px;
     vertical-align: middle;
   }
 
+  .sid-cell {
+    font-weight: 600;
+    color: #2c3e50;
+  }
+
+  .sid-cell .fa-icon {
+    margin-left: 6px;
+    color: #f39c12;
+  }
+
   .badge {
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
   }
 
   .badge-success {
@@ -631,20 +734,60 @@
     color: #721c24;
   }
 
+  .stat-badge {
+    display: inline-block;
+    min-width: 30px;
+    padding: 3px 8px;
+    background: #e9ecef;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .access-badge { background: #d1ecf1; color: #0c5460; }
+  .download-badge { background: #e2e3f3; color: #383d52; }
+  .error-badge { background: #f8d7da; color: #721c24; }
+
   .actions-cell {
     white-space: nowrap;
   }
 
-  .btn-action {
-    padding: 3px 8px;
-    margin-right: 3px;
+  .btn-group {
+    display: flex;
+    gap: 4px;
   }
 
-  .btn-action:last-child {
-    margin-right: 0;
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
   }
 
-  .modal-overlay {
+  .bucket-row {
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  .bucket-row:hover {
+    background-color: #f8f9fa;
+  }
+
+  .expanded-row {
+    background: #fafafa;
+  }
+
+  .file-row {
+    background: #fdfdfd;
+  }
+
+  .file-icon {
+    color: #3498db;
+    margin-right: 6px;
+  }
+
+  .modal-backdrop {
     position: fixed;
     top: 0;
     left: 0;
@@ -654,52 +797,164 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
+    z-index: 1050;
+    padding: 20px;
   }
 
-  .modal-content {
+  .modal-dialog {
     background: #fff;
-    border-radius: 8px;
-    padding: 25px;
-    min-width: 350px;
-    max-width: 90%;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 450px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+    overflow: hidden;
+    animation: modalIn 0.3s ease;
   }
 
-  .modal-content h3 {
-    margin: 0 0 15px 0;
+  .modal-dialog.modal-danger {
+    max-width: 420px;
+  }
+
+  @keyframes modalIn {
+    from {
+      opacity: 0;
+      transform: scale(0.9) translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e9ecef;
+    background: #f8f9fa;
+  }
+
+  .modal-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
     color: #2c3e50;
   }
 
-  .modal-content p {
+  .btn-close {
+    background: none;
+    border: none;
+    padding: 4px;
+    cursor: pointer;
     color: #7f8c8d;
-    margin-bottom: 20px;
+    transition: color 0.2s ease;
   }
 
-  .modal-actions {
+  .btn-close:hover {
+    color: #2c3e50;
+  }
+
+  .modal-body {
+    padding: 24px 20px;
+  }
+
+  .form-group {
+    margin-bottom: 16px;
+  }
+
+  .form-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 500;
+    color: #2c3e50;
+    font-size: 14px;
+  }
+
+  .form-control {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .form-control:focus {
+    outline: none;
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.15);
+  }
+
+  .form-text {
+    font-size: 13px;
+    color: #7f8c8d;
+    margin-top: 6px;
+  }
+
+  .delete-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    background: #fff3cd;
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+
+  .warning-icon {
+    font-size: 24px;
+    color: #ffc107;
+    flex-shrink: 0;
+  }
+
+  .delete-warning p {
+    margin: 0;
+    color: #856404;
+    font-size: 14px;
+  }
+
+  .sid-highlight {
+    background: #fff;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+  }
+
+  .modal-body > p:last-child {
+    margin: 0;
+    font-size: 14px;
+    color: #555;
+  }
+
+  .modal-footer {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    margin-top: 20px;
+    padding: 16px 20px;
+    border-top: 1px solid #e9ecef;
+    background: #f8f9fa;
   }
 
-  .bucket {
-    cursor: pointer;
+  .modal-footer .btn {
+    padding: 8px 20px;
+    font-size: 14px;
   }
 
-  .expanded {
-    background: #fafafa;
-  }
-
-  .expanded .bucket td {
-    font-weight: bold;
+  .mr-2 {
+    margin-right: 6px;
   }
 
   tfoot {
     font-weight: bold;
+    background: #f8f9fa;
   }
 
-  .btn-admin-refresh {
-    margin-bottom: 10px;
+  tfoot td {
+    border-top: 2px solid #dee2e6;
   }
 </style>
